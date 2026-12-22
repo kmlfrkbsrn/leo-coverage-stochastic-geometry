@@ -1,0 +1,697 @@
+% TEL510E project report (single column). Compile with pdflatex (or on Overleaf).
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{figs/}}
+\setlength{\parskip}{3pt}
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newcommand{\Neff}{N_{\mathrm{eff}}}
+\newcommand{\rmin}{r_{\min}}
+\newcommand{\rmax}{r_{\max}}
+\newcommand{\re}{r_{\oplus}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Lap}{\mathcal{L}}
+
+\title{\textbf{Downlink Coverage and Rate of LEO Satellite Constellations\\ via Stochastic Geometry}\\[4pt]
+\large A reproduction of Okati \emph{et al.}, IEEE Trans.\ Commun., 2020}
+\author{Kemal Faruk Ba\c{s}aran \quad (Student ID: 504251325)\\
+\small M.Sc.\ Telecommunication Engineering, Istanbul Technical University\\
+\small TEL510E Telecommunication Network Planning and Management --- Fall 2026}
+\date{January 2027}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent This report summarises the paper by Okati, Riihonen, Korpi, Angervuori and
+Wichman~\cite{okati2020}, which analyses the downlink of low Earth orbit (LEO) satellite
+networks with stochastic geometry. The satellites are modelled as a binomial point
+process (BPP) on a sphere around the Earth. From this model the paper derives exact
+expressions for the coverage probability and the average achievable rate of a ground
+user, for Rayleigh-fading and non-fading serving links. It also introduces an
+\emph{effective number of satellites} that adapts the random model to real Walker
+constellations at a given user latitude. We re-derive the main results and implement
+all expressions and an independent Monte Carlo simulator in Python. All numerical
+results of the paper (Figs.~1 and 3--13) are obtained with our own code and compared
+with the published values. We also report the modelling details that had to be
+inferred and one remaining discrepancy. Finally, we extend the paper in two planning
+directions. In the first, we fail satellites at random or as whole orbital planes. The
+paper's linear scaling of $\Neff$ holds in the interference-limited regime, but it is
+optimistic for plane failures in the noise-limited regime. In the second, we dimension
+the numbers of satellites and channels jointly. Coverage is governed by the number of
+satellites per channel, and planning for 90\% coverage costs 14--22\% of the maximum
+rate.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+Large LEO constellations such as Starlink, OneWeb and Kuiper aim to provide broadband
+access everywhere, including regions without terrestrial infrastructure. Compared with
+geostationary satellites, LEO satellites are much closer to the ground (a few hundred
+to about two thousand kilometres), so the propagation delay is small. However, a very
+large number of satellites is needed to cover the globe, and they move quickly
+relative to the user. Before such systems are deployed, their performance is usually
+studied with detailed orbit simulations of one specific constellation. These
+simulations are accurate but say little about how the performance depends on the
+design parameters in general.
+
+Earlier analytical work on satellite systems assumed regular coverage footprints, such
+as circular or hexagonal cells, with identical satellites. Real constellations do not
+behave this way. Satellites are spread unevenly across latitudes, cells have irregular
+shapes, and several constellations may operate at the same time. Stochastic geometry
+is the standard tool for irregular terrestrial networks, where base stations are often
+modelled by a Poisson point process (PPP)~\cite{andrews2011,haenggi2012}. A PPP is not
+appropriate when the number of nodes is finite and known. For such networks the
+binomial point process (BPP) is the right model~\cite{afshang2017}, and before this
+paper it had only been used for small sets of satellites or for user locations.
+
+The paper~\cite{okati2020} makes the following contributions, which this report
+summarises:
+\begin{itemize}
+\item a BPP model of $N$ satellites on a sphere, with nearest-satellite association,
+frequency reuse over $K$ channels and interference only from satellites above the
+user's horizon;
+\item exact expressions for the coverage probability (Theorems~1--2) and the average
+rate (Theorems~3--4), written in terms of the Laplace transform of the interference;
+\item verification of these expressions by simulation, and a comparison with
+deterministic Walker constellations;
+\item the \emph{effective number of satellites} $\Neff$, which compensates for the
+uneven latitude density of real constellations;
+\item design guidelines: there is an optimal number of frequency channels for the rate,
+and both coverage and rate decrease with altitude over the practical LEO range.
+\end{itemize}
+All figures in this report were produced by our own implementation
+(Section~\ref{sec:impl}); none are copied from the paper. The code is available in the
+accompanying archive and repository\footnote{\url{<repository URL>}}.
+
+%=====================================================================
+\section{System Model}\label{sec:model}
+\subsection{Network geometry}
+Consider $N$ satellites at a common altitude $\rmin$. Their positions are independent
+and uniformly distributed on a sphere of radius $\re+\rmin$ centred at the Earth's
+centre, where $\re=6371$\,km is the Earth's radius. These positions form a BPP. A user
+is located on the Earth's surface, as shown in Fig.~\ref{fig:geo}. The altitude
+$\rmin$ is also the smallest possible distance between a satellite and the user, which
+occurs when the satellite is directly overhead.
+
+A satellite can serve or interfere only if it is above the user's horizon. The
+farthest visible satellite lies on the horizon plane, at distance
+\begin{equation}
+\rmax=\sqrt{2\re\rmin+\rmin^2}.
+\end{equation}
+For $\rmin=1200$\,km this gives $\rmax\approx4089$\,km.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.8]
+  \fill[blue!7] (0,0) circle (3.2);
+  \draw[thick] (0,0) circle (3.2);
+  \draw[dashed] (0,0) circle (4.2);
+  \fill (0,0) circle (1.5pt) node[below left] {\footnotesize Earth centre};
+  \coordinate (U) at (0,3.2);
+  \fill[red] (U) circle (2.5pt) node[below=3pt] {\footnotesize user};
+  \draw[gray] (-4.8,3.2) -- (4.8,3.2) node[right] {\footnotesize horizon plane};
+  \coordinate (S0) at (0.9,4.1);
+  \coordinate (S1) at (-2.85,3.08);
+  \coordinate (S2) at (3.2,2.72);
+  \foreach \p in {S0,S1,S2} \fill[blue] (\p) circle (2.5pt);
+  \fill[gray] (-3.5,-2.36) circle (2.5pt);
+  \draw[->,thick] (S0) -- (U) node[midway,right] {\footnotesize $r_0$};
+  \draw[->,dotted,thick] (S1) -- (U) node[midway,above] {\footnotesize $r_n$};
+  \draw[<->] (0,0) -- (-2.26,-2.26) node[midway,left] {\footnotesize $r_\oplus$};
+  \draw[<->] (0,3.2) -- (0,4.2) node[midway,left] {\footnotesize $r_{\min}$};
+  \node[right] at (0.95,4.35) {\footnotesize serving satellite};
+  \node[left] at (-2.9,3.5) {\footnotesize interferer};
+  \node[right] at (3.25,2.5) {\footnotesize below horizon};
+  \node at (3.6,3.9) {\footnotesize satellite sphere};
+\end{tikzpicture}
+\caption{System geometry (our drawing of the paper's Fig.~2). Satellites lie on a sphere of radius $r_\oplus+r_{\min}$. Only those above the user's horizon plane affect the user.}
+\label{fig:geo}
+\end{figure}
+
+\subsection{Association, frequency reuse and antennas}
+Each user connects to the nearest satellite, called the serving satellite. Every
+satellite therefore covers a spherical Voronoi cell (Fig.~\ref{fig:f1}). The spectrum
+is divided into $K\le N$ orthogonal channels, and each channel is given to a random
+subset of $N/K$ satellites. The user operates on the channel of its serving satellite,
+so the remaining $N/K-1$ satellites of that channel are potential interferers. They
+actually interfere only when they are above the horizon. To model directional antennas
+in a simple way, the serving satellite transmits with power $p_s$ and interferers with
+$p_i\le p_s$. The ratio $p_s/p_i$ then plays the role of the side-lobe level. In the
+numerical results $p_s=p_i=10$\,W, which corresponds to omnidirectional antennas.
+
+\subsection{Signal model}
+Let $R_0$ be the distance to the serving satellite and $R_n$, $n=1,\dots,N_I$, the
+distances to the $N_I$ visible co-channel interferers, with fading power gains $G_0$
+and $G_n$. With path-loss exponent $\alpha$ and noise power $\sigma^2$, the SINR is
+\begin{equation}
+\mathrm{SINR}=\frac{p_sG_0R_0^{-\alpha}}{I+\sigma^2},\qquad I=\sum_{n=1}^{N_I}p_iG_nR_n^{-\alpha}. \label{eq:sinr}
+\end{equation}
+When no interferer is visible ($N_I=0$), the SINR reduces to the SNR
+$p_sG_0R_0^{-\alpha}/\sigma^2$. If even the nearest satellite is below the horizon
+($R_0>\rmax$), the user has no service and the SNR is zero.
+
+\subsection{Distance distributions}
+The analysis rests on three distance distributions, which we re-derive here.
+
+\begin{lemma}[distance to one satellite]\label{lem:FR}
+The distance $R$ between the user and any given satellite has CDF
+\begin{equation}
+F_R(r)=\frac{r^2-\rmin^2}{4\re(\re+\rmin)},\qquad \rmin\le r\le 2\re+\rmin, \label{eq:FR}
+\end{equation}
+with $F_R(r)=0$ below this range and $1$ above it. The PDF is
+$f_R(r)=r/\big(2\re(\re+\rmin)\big)$ on the same range.
+\end{lemma}
+\begin{proof}
+Let $\theta$ be the angle at the Earth's centre between the user and the satellite.
+Because the satellite is uniform on its sphere, $\cos\theta$ is uniform on $[-1,1]$.
+This is Archimedes' hat-box theorem: the area of a spherical cap is proportional to its
+height. By the law of cosines, $R^2=\re^2+(\re+\rmin)^2-2\re(\re+\rmin)\cos\theta$, so
+$R^2$ is an affine function of $\cos\theta$. It increases from $\rmin^2$ at $\theta=0$
+to $(2\re+\rmin)^2$ at $\theta=\pi$. A uniform $\cos\theta$ therefore gives a uniform
+$R^2$ over this interval, whose length is $4\re(\re+\rmin)$. This yields
+\eqref{eq:FR}, and differentiating gives $f_R$. The paper obtains the same result from
+the area of the cap that lies closer to the user than distance $r$.
+\end{proof}
+
+\begin{lemma}[serving distance]\label{lem:R0}
+The distance $R_0$ to the nearest of the $N$ i.i.d.\ satellites has PDF
+\begin{equation}
+f_{R_0}(r_0)=N\big(1-F_R(r_0)\big)^{N-1}f_R(r_0),\qquad \rmin\le r_0\le2\re+\rmin. \label{eq:fR0}
+\end{equation}
+\end{lemma}
+\begin{proof}
+$R_0>r_0$ exactly when all $N$ satellites are farther than $r_0$, so
+$\Pr(R_0>r_0)=(1-F_R(r_0))^N$. Differentiating gives \eqref{eq:fR0}.
+\end{proof}
+
+\begin{lemma}[interferer distance]\label{lem:Rn}
+Conditioned on $R_0=r_0$, every other satellite is independently distributed on
+$(r_0,\,2\re+\rmin]$ with PDF
+\begin{equation}
+f_{R_n|R_0}(r\,|\,r_0)=\frac{f_R(r)}{1-F_R(r_0)}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+Given that the nearest satellite is at $r_0$, the others are known to be farther than
+$r_0$. Truncating the distribution of Lemma~\ref{lem:FR} to $r>r_0$ and renormalising
+gives the result.
+\end{proof}
+
+A useful identity, which the paper uses implicitly, is
+$4\re(\re+\rmin)+\rmin^2=(2\re+\rmin)^2=\rmax^4/\rmin^2$. With it,
+$1-F_R(r_0)=(\rmax^4/\rmin^2-r_0^2)/(4\re(\re+\rmin))$, and the conditional density
+becomes $2r/(\rmax^4/\rmin^2-r_0^2)$ after normalising by $f_R$'s constant. This is the
+form that appears in the paper's Laplace transforms.
+
+\begin{lemma}[number of interferers]\label{lem:NI}
+Given $R_0=r_0\le\rmax$, each of the $N/K-1$ co-channel satellites is visible
+independently with probability
+\begin{equation}
+P_I=\frac{F_R(\rmax)-F_R(r_0)}{1-F_R(r_0)}
+=\frac{\rmin-(r_0^2-\rmin^2)/(2\re)}{2(\re+\rmin)-(r_0^2-\rmin^2)/(2\re)}, \label{eq:PI}
+\end{equation}
+so $N_I$ is binomial with parameters $N/K-1$ and $P_I$.
+\end{lemma}
+\noindent The second form follows by inserting $\rmax^2-\rmin^2=2\re\rmin$ into
+\eqref{eq:FR} and dividing the numerator and denominator by $2\re$. Geometrically,
+$P_I$ is the ratio of the area of the spherical cap above the horizon plane to the area
+of the sphere outside the cap of radius $r_0$ around the user.
+
+\begin{corollary}[no interference]
+Given $R_0=r_0\le\rmax$, the probability that no co-channel satellite is visible is
+$P_0=(1-P_I)^{N/K-1}$. If $r_0>\rmax$, then $P_0=1$.
+\end{corollary}
+\noindent This probability is important for LEO networks. With $N=720$ and $K=20$,
+many users see no co-channel satellite at all, and their performance is noise-limited.
+This explains the saturation effects discussed in Section~\ref{sec:results}.
+
+%=====================================================================
+\section{Coverage Probability}\label{sec:cov}
+The coverage probability is the probability that the SINR exceeds a threshold $T$:
+\begin{equation}
+P_c(T)=\Pr(\mathrm{SINR}>T).
+\end{equation}
+In both theorems below, the paper splits $P_c$ into an interference-free part, weighted
+by $P_0$, and a part with at least one interferer.
+
+\subsection{Rayleigh-fading serving link}
+A strong line-of-sight component is unlikely when the serving satellite is low on the
+horizon, which is common when there are few satellites. The serving channel is then
+modelled as Rayleigh fading, $G_0\sim\mathrm{Exp}(1)$. Interfering links may have any
+fading distribution, described by the Laplace transform $\Lap_G$ of their gains.
+
+\begin{theorem}[coverage, Rayleigh serving link]\label{thm:1}
+\begin{equation}
+P_c(T)=P_0\,\Pr(\mathrm{SNR}>T)+(1-P_0)\,\Pr(\mathrm{SINR}>T\,|\,N_I>0),
+\end{equation}
+where, with $s(r_0)=Tr_0^\alpha/p_s$,
+\begin{align}
+\Pr(\mathrm{SNR}>T)&=\int_{\rmin}^{\rmax}e^{-s(r_0)\sigma^2}f_{R_0}(r_0)\,dr_0,\\
+\Pr(\mathrm{SINR}>T\,|\,N_I>0)&=\int_{\rmin}^{\rmax}e^{-s(r_0)\sigma^2}\Lap_I\big(s(r_0)\big)f_{R_0}(r_0)\,dr_0,
+\end{align}
+and $\Lap_I$ is the Laplace transform of the interference given in Lemma~\ref{lem:LI}.
+\end{theorem}
+\begin{proof}
+Condition on $R_0=r_0$ and on the interference $I$. Since $G_0$ is exponential,
+$\Pr\!\big(G_0>Tr_0^\alpha(I+\sigma^2)/p_s\big)=e^{-s\sigma^2}e^{-sI}$. Averaging over
+$I$ replaces $e^{-sI}$ with $\Lap_I(s)$, and averaging over $r_0$ with
+Lemma~\ref{lem:R0} gives the result. The integration stops at $\rmax$ because a user
+whose nearest satellite is below the horizon is never covered.
+\end{proof}
+
+\begin{lemma}[Laplace transform of interference]\label{lem:LI}
+Given $R_0=r_0$ and at least one interferer,
+\begin{equation}
+\Lap_I(s)=\sum_{n_I=1}^{N/K-1}\binom{N/K-1}{n_I}P_I^{n_I}(1-P_I)^{N/K-1-n_I}
+\left(\frac{2}{\rmax^4/\rmin^2-r_0^2}\int_{r_0}^{\rmax}\Lap_G(sp_ir^{-\alpha})\,r\,dr\right)^{n_I}.
+\end{equation}
+\end{lemma}
+\begin{proof}
+The interference is a sum of independent terms. Conditioned on $N_I=n_I$, each term has
+a distance distributed as in Lemma~\ref{lem:Rn}, restricted to the visible range
+$(r_0,\rmax]$. Its fading contributes $\Lap_G(sp_ir^{-\alpha})$. Independence turns the
+expectation of the product into the $n_I$-th power of a single integral. Averaging over
+the binomial $N_I$ of Lemma~\ref{lem:NI} completes the proof.
+\end{proof}
+
+For Rayleigh interferers, $\Lap_G(x)=1/(1+x)$, and the integral can be written with a
+Gauss hypergeometric function. For $\alpha=2$ and $\alpha=4$ this function reduces to a
+logarithm and an arctangent respectively, which gives closed-form inner integrals.
+
+\paragraph{A compact form.} Adding the $n_I=0$ term $P_0$ to the sum in
+Lemma~\ref{lem:LI} and applying the binomial theorem gives
+\begin{equation}
+P_c(T)=\int_{\rmin}^{\rmax}f_{R_0}(r_0)\,e^{-s\sigma^2}
+\Big[1-P_I+\int_{r_0}^{\rmax}\Lap_G(sp_ir^{-\alpha})\,\frac{f_R(r)}{1-F_R(r_0)}\,dr\Big]^{\frac NK-1}dr_0.
+\label{eq:compact}
+\end{equation}
+This expression is algebraically identical to Theorem~\ref{thm:1}. It avoids a sum with
+up to $N/K-1$ terms, also allows non-integer $N/K$ (needed for $\Neff$), and is the form
+we evaluate numerically.
+
+\subsection{Non-fading serving link}
+When many satellites are in view, the serving satellite is usually high above the user
+and the direct path dominates, so the paper also considers a static serving channel,
+$G_0=1$.
+
+\begin{theorem}[coverage, non-fading serving link]\label{thm:2}
+With $G_0=1$, the interference-free term is
+$\Pr(\mathrm{SNR}>T)=F_{R_0}\big((p_s/(T\sigma^2))^{1/\alpha}\big)$, and
+\begin{equation}
+\Pr(\mathrm{SINR}>T\,|\,N_I>0)=\int_{\rmin}^{\rmax}\Pr\!\Big(I<\frac{p_s}{Tr_0^\alpha}-\sigma^2\Big)f_{R_0}(r_0)\,dr_0,
+\end{equation}
+where the interference CDF is obtained from $\Lap_I(j\omega)$ by Fourier inversion.
+\end{theorem}
+\begin{proof}
+With a fixed serving gain, coverage means that the interference stays below the budget
+$x=p_s/(Tr_0^\alpha)-\sigma^2$. The paper writes $\Pr(I<x)$ as the integral of the
+interference density over $[0,x]$. By Parseval's theorem this equals an integral of
+$\Lap_I(j\omega)$ against the Fourier transform of the indicator of $[0,x]$.
+\end{proof}
+
+\begin{corollary}[non-fading interferers]
+If interfering links are also unfaded ($G_n=1$), then $\Lap_G(x)=e^{-x}$. With the
+substitution $y=sp_ir^{-\alpha}$, the inner integral of Lemma~\ref{lem:LI} becomes a
+difference of upper incomplete gamma functions $\Gamma(-2/\alpha,\cdot)$, evaluated at
+$sp_i\rmax^{-\alpha}$ and $sp_ir_0^{-\alpha}$.
+\end{corollary}
+
+%=====================================================================
+\section{Average Achievable Rate}\label{sec:rate}
+The average rate is the Shannon rate per unit bandwidth, divided by $K$ because each
+satellite uses only $1/K$ of the band:
+\begin{equation}
+\bar C=\frac1K\E\big[\log_2(1+\mathrm{SINR})\big]\quad\text{[bit/s/Hz]}.
+\end{equation}
+For any non-negative random variable $X$, $\E[X]=\int_0^\infty\Pr(X>t)\,dt$. Applying
+this to $\ln(1+\mathrm{SINR})$ turns the rate into an integral of coverage
+probabilities:
+\begin{equation}
+\bar C=\frac{1}{K\ln2}\int_0^\infty P_c(e^t-1)\,dt=\frac1K\int_0^\infty P_c(2^c-1)\,dc. \label{eq:rate}
+\end{equation}
+
+\begin{theorem}[rate, Rayleigh serving link]
+$\bar C=\frac{P_0}{K}\E[\log_2(1+\mathrm{SNR})]+\frac{1-P_0}{K}\E[\log_2(1+\mathrm{SINR})\,|\,N_I>0]$,
+where each expectation is a double integral over $r_0$ and $t$. The integrand is that
+of Theorem~\ref{thm:1} with $T$ replaced by $e^t-1$.
+\end{theorem}
+
+\begin{theorem}[rate, non-fading serving link]
+The same decomposition holds with the coverage terms of Theorem~\ref{thm:2}. The
+interference-free part reduces to $\frac{1}{\ln2}\int_0^\infty F_{R_0}\big((p_s/((e^t-1)\sigma^2))^{1/\alpha}\big)dt$.
+\end{theorem}
+\noindent Both proofs follow by applying the tail-integral identity above inside the
+expectation and then using the coverage derivations. If $K=N$, there is no co-channel
+interference and the network becomes noise-limited.
+
+%=====================================================================
+\section{Our Implementation}\label{sec:impl}
+\subsection{Evaluating the theorems}
+All expressions are implemented in a single Python module (\texttt{leo.py}, using NumPy
+and SciPy). The scripts \texttt{fig01\ldots fig13} produce one paper figure each, and
+\texttt{run\_all.sh} regenerates everything in about 30--35 minutes on a laptop CPU.
+Every script also stores the plotted numbers as CSV.
+
+\begin{itemize}
+\item \textbf{Theorem 1} is evaluated through \eqref{eq:compact} by trapezoidal
+quadrature. The grid in $r_0$ is quadratically refined near $\rmin$, because
+$f_{R_0}$ is sharply peaked there for large $N$. With a uniform coarse grid this peak is
+easily under-integrated, which in a first attempt cost us about 6\% of the probability
+mass.
+\item \textbf{Theorem 2} needs the interference CDF. We use the Gil-Pelaez inversion
+formula~\cite{gilpelaez1951},
+\begin{equation}
+F_I(x)=A+\frac{1-A}{2}-\frac1\pi\int_0^\infty\frac{\operatorname{Im}\!\big[e^{-j\omega x}(\varphi_I(\omega)-A)\big]}{\omega}\,d\omega,
+\end{equation}
+where $\varphi_I$ is the characteristic function and $A=P_0$ is the probability mass
+of $I$ at zero. We subtract this mass explicitly. For $\alpha=2$ the inner integral is
+in closed form. With $u=r^2$ and $b=\omega p_i$,
+$\int du/(1-jb/u)=u+jb\ln(u-jb)$ for Rayleigh interferers, and
+$\int e^{jb/u}du=ue^{jb/u}-jb\,[\mathrm{Ci}(b/u)+j\,\mathrm{Si}(b/u)]$ for unfaded
+interferers.
+\item \textbf{Rates} (Theorems 3--4) are obtained from \eqref{eq:rate} by integrating
+the coverage curve over $c=\log_2(1+T)$.
+\end{itemize}
+
+\subsection{Monte Carlo simulator}
+The simulator is written independently of the analysis. In each realisation it places
+$N$ satellites uniformly on the sphere (or generates a Walker constellation), splits
+them at random into $K$ equal channel groups, draws the fading gains and computes the
+SINR in~\eqref{eq:sinr} for a user at a given latitude. Each point uses
+$2\times10^4$--$5\times10^4$ realisations.
+
+Walker constellations are generated from their orbital elements: $P$ planes, $N/P$
+satellites per plane, phasing factor $F$ and inclination $\phi_i$~\cite{walker1984}.
+Each realisation uses a random time and user longitude, so the results are averaged
+over the constellation's motion.
+
+\subsection{Effective number of satellites}
+For a Walker constellation with inclination $\phi_i$ and a user at latitude $\phi_u$,
+$\Neff(\phi_i,\phi_u)$ is the BPP size that minimises the mean absolute error between
+Theorem~1 and the simulated Walker coverage at a few thresholds. We use
+$T=-20,-10,\dots,30$\,dB. As in the paper, the value is then refined on the metric
+being plotted (coverage at $0$\,dB or rate). The minimisation uses a coarse logarithmic
+search followed by a bounded scalar optimiser.
+
+\subsection{Details inferred from the paper}
+Table~\ref{tab:choices} lists modelling details that the paper does not state
+explicitly. Each choice was checked against the paper's figures.
+
+\begin{table}[h]
+\caption{Modelling details inferred from the paper.}
+\label{tab:choices}
+\centering\small
+\begin{tabular}{@{}p{0.24\textwidth}p{0.7\textwidth}@{}}
+\toprule
+Item & Choice and evidence\\
+\midrule
+Distance unit & Kilometres. The path loss $r^{-\alpha}$ has no reference constant, so the unit changes the SNR. Only with km does Fig.~3 show the behaviour described in the paper ($\alpha=2$ flat above 20\,dB, zero near 80\,dB).\\
+Non-fading case & All gains equal to one, including interferers, as stated in the paper's simulation description. With Rayleigh interferers instead, $P_c$ at $K=10$ would be 0.41 rather than 0.31 (Fig.~5).\\
+Threshold of Figs.~5, 8, 12 & $T=0$\,dB. This reproduces $P_c=0.59$ at $K=20$ in Fig.~5.\\
+Walker layout & 18 planes of 40 satellites, $F=1$. Walker-star for polar and Walker-delta for inclined orbits. Results change by less than 2\% with 12--36 planes or $F=5$.\\
+$\Neff$ in Figs.~12--13 & The values printed in the paper's legends.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Numerical Results}\label{sec:results}
+Unless stated otherwise, $N=720$, $\rmin=1200$\,km, $K=20$, $p_s=p_i=10$\,W and
+$\sigma^2=-98$\,dBm. In all figures, lines are analytical results and markers are our
+simulations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{fig01}
+\caption{Reproduction of Fig.~1: (a) random constellation and (b)--(d) Walker constellations with inclinations of $87.9^\circ$, $70^\circ$ and $40^\circ$ ($N=720$). Lines are the spherical Voronoi cells, i.e.\ the coverage area of each satellite.}
+\label{fig:f1}
+\end{figure}
+
+\subsection{Constellation geometry (Fig.~1)}
+Fig.~\ref{fig:f1} shows the random BPP and three Walker constellations together with
+their Voronoi cells. The Walker cells are regular near the equator but become more
+irregular for low inclinations, and satellites crowd near the latitude limit of the
+orbits. This motivates both the BPP model and the latitude correction $\Neff$.
+
+\subsection{Verification of the theorems (Figs.~3--5)}
+\begin{figure}[t]
+\centering
+\subfloat[Coverage vs.\ threshold (Fig.~3)]{\includegraphics[width=0.49\textwidth]{fig03}}\hfill
+\subfloat[Rate vs.\ number of channels (Fig.~4)]{\includegraphics[width=0.49\textwidth]{fig04}}\\
+\subfloat[Coverage vs.\ number of channels, $T=0$\,dB (Fig.~5)]{\includegraphics[width=0.49\textwidth]{fig05}}
+\caption{Random constellation: analysis versus simulation.}
+\label{fig:random}
+\end{figure}
+
+\emph{Fig.~3} (Fig.~\ref{fig:random}a) shows that Theorem~1 and the simulation agree
+over the whole threshold range. The largest difference is $0.002$ for $\alpha=2$ and
+$0.005$ for $\alpha=4$. For $\alpha=2$ the curve flattens at about $0.06$ above
+$20$\,dB. Beyond that point only users with no visible co-channel interferer are
+covered (the $P_0$ term), and coverage falls to zero only when even the SNR is too
+small, near $80$\,dB. For $\alpha=4$ interference is weak, so the curve drops directly
+from one to zero.
+
+\emph{Fig.~4} (Fig.~\ref{fig:random}b) shows the two opposing effects of more channels.
+Interference decreases, but each satellite gets only $1/K$ of the band. For $\alpha=2$
+the rate is highest at $K=45$ (0.196\,bit/s/Hz). For $\alpha=4$ interference matters
+little, so the rate decreases with $K$ from the start. In the non-fading case
+(Theorem~4) the rate is only slightly different from the Rayleigh case: 0.099, 0.198
+and 0.131 at $K=10$, 45 and 144, against 0.10, 0.198 and 0.132 in the paper.
+
+\emph{Fig.~5} (Fig.~\ref{fig:random}c) shows that coverage always increases with $K$,
+most strongly for $\alpha=2$, and is higher without fading. We obtain $P_c=0.313$ at
+$K=10$ and $0.939$ at $K=40$ for the non-fading case, against $0.305$ and $0.95$ in
+the paper. The paper shows only analytical curves here; our simulations, added as
+crosses, confirm them. Together, Figs.~4 and~5 give the paper's first design guideline:
+coverage keeps improving with $K$, but the rate has an optimum, so $K$ must balance
+the two.
+
+\subsection{Walker constellations and $\Neff$ (Figs.~6--11)}
+\begin{figure}[t]
+\centering
+\subfloat[Walker vs.\ random (Fig.~6)]{\includegraphics[width=0.49\textwidth]{fig06}}\hfill
+\subfloat[With fitted $N_{\mathrm{eff}}$ (Fig.~7)]{\includegraphics[width=0.49\textwidth]{fig07}}
+\caption{Coverage of Walker constellations at user latitude $30^\circ$.}
+\label{fig:f67}
+\end{figure}
+
+\emph{Figs.~6--7.} At a user latitude of $30^\circ$, the polar constellation gives
+slightly better coverage than the random one, and the $40^\circ$ constellation slightly
+worse (Fig.~\ref{fig:f67}a). This is because the Walker satellites are not spread
+uniformly in latitude. Replacing $N$ in Theorem~1 by the fitted $\Neff$ removes the
+difference at all thresholds (Fig.~\ref{fig:f67}b), including those not used in the
+fit (hollow markers). We find $\Neff=557$, $628$ and $902$ for $90^\circ$, $70^\circ$
+and $40^\circ$, against $565$, $625$ and $890$ in the paper.
+
+\begin{figure}[t]
+\centering
+\subfloat[Coverage, $T=0$\,dB (Fig.~8)]{\includegraphics[width=0.49\textwidth]{fig08}}\hfill
+\subfloat[Average rate (Fig.~11)]{\includegraphics[width=0.49\textwidth]{fig11}}
+\caption{Effect of the user latitude. Markers: Walker simulation; solid lines: Theorem~1 or~3 with $N_{\mathrm{eff}}(\phi_i,\phi_u)$; dotted lines: $N_{\mathrm{eff}}$ (right axis).}
+\label{fig:lat}
+\end{figure}
+
+\emph{Fig.~8} (Fig.~\ref{fig:lat}a) shows coverage against the user latitude. For the
+polar constellation, more satellites are visible towards the poles, so interference
+grows and coverage falls monotonically, from $0.72$ at the equator (paper $0.73$) to
+about $0.2$. For the inclined constellations the number of visible satellites changes
+non-monotonically, and so does coverage. The $40^\circ$ constellation peaks at $70^\circ$
+latitude ($0.84$; paper $0.87$), where few satellites are visible and interference is
+low, and gives zero coverage above $75^\circ$, where no satellite is visible at all. With
+the latitude-dependent $\Neff$, Theorem~1 follows every Walker curve.
+
+\begin{figure}[t]
+\centering
+\subfloat[Walker vs.\ random (Fig.~9)]{\includegraphics[width=0.49\textwidth]{fig09}}\hfill
+\subfloat[With fitted $N_{\mathrm{eff}}$ (Fig.~10)]{\includegraphics[width=0.49\textwidth]{fig10}}
+\caption{Average rate of Walker constellations at user latitude $30^\circ$.}
+\label{fig:f910}
+\end{figure}
+
+\emph{Figs.~9--10} (Fig.~\ref{fig:f910}) repeat the comparison for the rate. The
+optimal number of channels increases as the inclination decreases. In our simulations
+it is $K=36$, $36$ and $60$ for $90^\circ$, $70^\circ$ and $40^\circ$, against $45$ for
+the random constellation. With $\Neff=565$, $637$ and $883$ (paper: $560$, $630$, $880$),
+Theorem~3 matches the Walker rates for every $K$. As the paper notes, these values
+differ slightly from those of Fig.~7 because they are refined on the rate rather than
+on coverage. $\Neff$ is therefore mainly a geometric quantity, but it depends weakly on
+the metric.
+
+\emph{Fig.~11} (Fig.~\ref{fig:lat}b) is the rate counterpart of Fig.~8 and shows the
+same latitude trends.
+
+\subsection{Effect of altitude (Figs.~12--13)}
+\begin{figure}[t]
+\centering
+\subfloat[Coverage, $T=0$\,dB (Fig.~12)]{\includegraphics[width=0.49\textwidth]{fig12}}\hfill
+\subfloat[Average rate (Fig.~13)]{\includegraphics[width=0.49\textwidth]{fig13}}
+\caption{Effect of altitude, with $N_{\mathrm{eff}}$ held constant for each (inclination, latitude) pair.}
+\label{fig:alt}
+\end{figure}
+
+The paper keeps $\Neff$ fixed while varying the altitude. In practice, a constellation
+at a higher altitude needs fewer satellites to cover the globe, but its $\Neff$ is not
+reduced in the same proportion, so a constant $\Neff$ is a balanced assumption. Under
+this assumption, both coverage and rate peak at altitudes of only tens of kilometres
+(coverage $0.953$ at 60--120\,km and rate up to $1.24$\,bit/s/Hz), well inside the
+atmosphere. Over the practical LEO range, both metrics decrease steadily with altitude
+(Fig.~\ref{fig:alt}). At $2000$\,km we obtain $P_c=0.50$ for $\Neff=510$ and $0.24$ for
+$\Neff=1064$, in line with the paper. The guideline is that, for a given effective
+density, lower orbits perform better.
+
+\subsection{Summary of the comparison}
+Table~\ref{tab:repro} collects the key numbers. Nearly all agree with the paper within
+a few percent.
+
+\begin{table}[h]
+\caption{Key numbers: paper~\cite{okati2020} versus our implementation.}
+\label{tab:repro}
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Quantity & Paper & Ours\\
+\midrule
+Fig.~4: optimal $K$ and rate (Thm.~3, $\alpha=2$) & 45, $\approx0.197$ & 45, 0.196\\
+Fig.~4: rate at $K=10/45/144$ (Thm.~4) & 0.10 / 0.198 / 0.132 & 0.099 / 0.198 / 0.131\\
+Fig.~5: $P_c$ at $K=10/40$ (Thm.~2) & 0.305 / 0.95 & 0.313 / 0.939\\
+Fig.~7: $\Neff$ for $90^\circ/70^\circ/40^\circ$ & 565 / 625 / 890 & 557 / 628 / 902\\
+Fig.~8: polar $P_c$ at the equator & 0.73 & 0.72\\
+Fig.~8: $40^\circ$ peak $P_c$ (at $70^\circ$ latitude) & $\approx0.87$ & 0.84\\
+Fig.~10: $\Neff$ for $90^\circ/70^\circ/40^\circ$ & 560 / 630 / 880 & 565 / 637 / 883\\
+Fig.~11: polar rate at the equator & $\approx0.31$ & 0.27\\
+Fig.~12: peak $P_c$ & $\approx0.95$ & 0.953\\
+Fig.~13: peak rate & $\approx1.25$ & 1.20--1.24\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Remaining discrepancy.} At two points of Fig.~11, our Walker rate is
+13--17\% below the paper's: the polar constellation near the equator, and the
+$40^\circ$ constellation at $70^\circ$ latitude ($0.76$ against about $0.92$). At the
+same points, our coverage matches the paper. Changing the number of planes (12--36) or
+the phasing factor moves the equatorial rate by less than $0.01$, so the Walker layout
+is not the cause. The most likely explanation is an unstated detail of the paper's
+Walker simulator, for example how channels are assigned to satellites. Such a detail
+affects how interference is correlated, and therefore the rate, more than coverage at
+a single threshold.
+
+%=====================================================================
+\section{Extensions}\label{sec:ext}
+\subsection{Satellite failures}
+Satellites can fail individually, or a whole orbital plane can be lost, for example
+because of a launch failure. The paper suggests that $\Neff$ can be scaled linearly
+with the number of satellites. We test this for failures. We remove a fraction $f$ of
+the polar Walker constellation, either at random or as 1--9 complete planes out of 18,
+and keep $K=20$. We then compare the simulation with Theorems~1 and~3 evaluated with
+$\Neff(1-f)$, where $\Neff$ is fitted \emph{once}, on the intact constellation, at
+$\alpha=2$.
+
+\begin{figure}[t]
+\centering
+\subfloat[$\alpha=2$ (interference-limited)]{\includegraphics[width=0.49\textwidth]{ext01_a2}}\hfill
+\subfloat[$\alpha=4$ (noise-limited)]{\includegraphics[width=0.49\textwidth]{ext01_a4}}
+\caption{Extension 1: polar Walker constellation with a fraction $f$ of failed satellites ($\phi_u=30^\circ$, $K=20$). Line: theory with $N_{\mathrm{eff}}(1-f)$.}
+\label{fig:fail}
+\end{figure}
+
+Fig.~\ref{fig:fail} shows two different regimes.
+\begin{itemize}
+\item \emph{Interference-limited ($\alpha=2$).} The linear scaling works for both
+failure patterns up to $f=0.5$. The rate is predicted within about 2\% and coverage
+within $0.015$. Per-user performance even \emph{improves} with failures, from a rate of
+$0.21$ to $0.49$, because each channel loses interferers. The model does not count
+the extra users that each remaining satellite must serve, so this improvement is
+partly an artefact.
+\item \emph{Noise-limited ($\alpha=4$).} First, the $\Neff$ fitted at $\alpha=2$ already
+underestimates the intact constellation ($0.80$ against $0.83$), so $\Neff$ does not
+carry over exactly between path-loss exponents. Second, the failure pattern matters.
+With random failures coverage keeps rising (0.83 to 0.86). With whole-plane failures
+it rises only up to $f\approx0.2$ and then falls (0.845 to 0.819), because missing
+planes leave regions where the nearest satellite is far away. A uniformly thinned BPP
+cannot represent such correlated gaps.
+\end{itemize}
+
+\subsection{Dimensioning satellites and channels}
+With $K$ fixed, adding satellites also adds interference, so ``how many satellites are
+needed'' is not a meaningful question on its own. The planning variable is the pair
+$(N,K)$. We evaluate Theorems~1 and~3 on a grid with $N\in[180,2880]$ and
+$K\in[4,400]$ ($\rmin=1200$\,km, $\alpha=2$, $T=0$\,dB).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{ext02}
+\caption{Extension 2: coverage over the $(K,N)$ plane with the 90\% contour (white), the smallest $K$ that reaches it, and the rate-optimal $K$.}
+\label{fig:dim}
+\end{figure}
+
+Both lines in Fig.~\ref{fig:dim} have slope one on logarithmic axes. Coverage and the
+rate optimum are therefore set mainly by the number of satellites per channel, $N/K$.
+\begin{itemize}
+\item Reaching 90\% coverage requires about 7--8 satellites per channel, for example
+$K\ge97$ when $N=720$.
+\item The rate is highest with about 15--16 satellites per channel, which gives $K=48$
+for $N=720$.
+\item Choosing $K$ for 90\% coverage instead of for maximum rate costs 14--22\% of the
+rate over the whole range of $N$.
+\end{itemize}
+This gives a simple frequency-reuse rule: $K\approx N/15$ to maximise throughput, or
+$K\approx N/7.5$ when 90\% coverage must be guaranteed. For a Walker design, $N$ is
+replaced by $\Neff$ at the latitude of interest.
+
+%=====================================================================
+\section{Conclusion}
+Okati \emph{et al.}\ model a LEO constellation as a binomial point process and derive
+exact coverage and rate expressions that depend only on a few design parameters: the
+number of satellites, the altitude, the number of channels and the propagation model.
+After the latitude correction $\Neff$, the random model also describes deterministic
+Walker constellations. We re-derived the results, implemented them independently, and
+reproduced all numerical figures of the paper. The key quantities, such as the optimal
+number of channels, the coverage values and the fitted $\Neff$, agree with the paper
+within a few percent. One rate gap remains, which we attribute to a detail of the
+Walker simulation that the paper does not specify. Our extensions show where the model
+can be trusted for planning. It handles random satellite outages well, but it is
+optimistic for losses of whole planes in the noise-limited regime. It also gives a
+practical frequency-reuse rule: $K\approx N/15$ for rate and $K\approx N/7.5$ for 90\%
+coverage.
+
+\section*{Declaration on the Use of AI Tools}
+An AI assistant (Claude, Anthropic) was used to search for candidate papers, to write
+and debug the simulation and plotting code, and to draft the text of this report. All
+numerical results were produced by the code in the accompanying archive and were
+checked by the author, who can explain every part of the implementation.
+
+\begin{thebibliography}{9}
+\bibitem{okati2020} N.~Okati, T.~Riihonen, D.~Korpi, I.~Angervuori, and R.~Wichman,
+``Downlink coverage and rate analysis of low Earth orbit satellite constellations using
+stochastic geometry,'' \emph{IEEE Trans.\ Commun.}, vol.~68, no.~8, pp.~5120--5134, Aug.\ 2020.
+\bibitem{andrews2011} J.~G.~Andrews, F.~Baccelli, and R.~K.~Ganti, ``A tractable approach
+to coverage and rate in cellular networks,'' \emph{IEEE Trans.\ Commun.}, vol.~59, no.~11,
+pp.~3122--3134, Nov.\ 2011.
+\bibitem{afshang2017} M.~Afshang and H.~S.~Dhillon, ``Fundamentals of modeling finite
+wireless networks using binomial point process,'' \emph{IEEE Trans.\ Wireless Commun.},
+vol.~16, no.~5, pp.~3355--3370, May 2017.
+\bibitem{haenggi2012} M.~Haenggi, \emph{Stochastic Geometry for Wireless Networks}.
+Cambridge University Press, 2012.
+\bibitem{walker1984} J.~G.~Walker, ``Satellite constellations,'' \emph{Journal of the British
+Interplanetary Society}, vol.~37, pp.~559--572, 1984.
+\bibitem{gilpelaez1951} J.~Gil-Pelaez, ``Note on the inversion theorem,''
+\emph{Biometrika}, vol.~38, no.~3--4, pp.~481--482, 1951.
+\end{thebibliography}
+\end{document}

@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEO model demos</title>
+<meta name="claude:search" content="Three animated demos of a stochastic-geometry model of low Earth orbit satellite coverage: a Monte Carlo simulation converging onto the analytical coverage curve, random satellites on a sphere showing that the squared distance is uniformly distributed, and how Walker constellation satellite density varies with latitude to give an effective number of satellites. Like an interactive physics or probability lecture demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F4F2EC,#0E1A2E);--panel:light-dark(#FDFCF9,#16263F);--ink:light-dark(#0E1A2E,#F4F2EC);--soft:light-dark(#4A5568,#C3CEDC);--line:light-dark(#D9D4C7,#2A3A55);--acc:light-dark(#B5541A,#F0954F);--blue:light-dark(#2F6FB5,#7FB2EC);--earth:light-dark(#DCE6F2,#24426B)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Arial,sans-serif;font-weight:600;line-height:1.1;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+nav{max-width:1600px;margin:0 auto;padding:14px 18px 0;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline}
+nav h1{font-size:clamp(22px,2.6vw,30px);margin-right:auto}
+nav a{color:var(--acc);font-weight:600;text-decoration:none}nav a:hover{text-decoration:underline}
+body.solo nav{display:none}
+.demo{max-width:1600px;margin:0 auto;padding:14px 18px 18px;display:grid;grid-template-columns:minmax(0,0.9fr) minmax(0,1.3fr);gap:16px;scroll-margin-top:0}
+@media(max-width:820px){.demo{grid-template-columns:minmax(0,1fr)}}
+body.solo .demo{display:none}body.solo .demo.on{display:grid}
+.demo>header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;justify-content:space-between}
+.demo>header h2{font-size:clamp(22px,2.6vw,30px)}
+.demo>header p{margin:0;color:var(--soft);font-size:15px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
+.stack{display:flex;flex-direction:column;gap:12px}
+canvas{width:100%;display:block}
+#mcSky{height:360px}#lmSky{height:500px}#nfSky{height:400px}
+svg.pl#mcPlot{height:300px}
+svg.pl{width:100%;height:270px;display:block;overflow:visible}
+svg.pl text{font:13px Inter,Arial,sans-serif;fill:var(--soft)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:600 14px Inter,Arial,sans-serif;white-space:nowrap;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.read div{border-left:4px solid var(--acc);padding:2px 0 2px 12px}
+.read span{display:block;font-size:14px;color:var(--soft)}
+.read b{font:600 clamp(24px,2.6vw,32px)/1.1 'Space Grotesk',Arial,sans-serif}
+.ctrl label{display:flex;justify-content:space-between;font-size:15px;color:var(--soft);gap:10px}
+.ctrl output{font:600 18px 'Space Grotesk',Arial,sans-serif;color:var(--ink)}
+input[type=range]{width:100%;height:32px;accent-color:var(--acc)}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 22px;align-items:end}
+.note{font-size:14px;color:var(--soft);margin:0}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--soft)}
+.key i{display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:4px}
+.key i.dot{width:10px;height:10px;border-radius:50%;vertical-align:-1px}
+</style>
+<nav><h1>LEO model demos</h1><a href="#mc">Simulation meets theory</a><a href="#lemma">Lemma 1</a><a href="#neff">Effective N</a></nav>
+
+<!-- ================= 1. Monte Carlo convergence ================= -->
+<section class="demo" id="mc" aria-label="Simulation converging to Theorem 1">
+<header><h2>Simulation meets theory</h2><p>Random constellation, N = 720, h = 1200 km, Rayleigh fading · each trial is one random sky</p></header>
+<div class="stack">
+<div class="card"><canvas id="mcSky" height="300" role="img" aria-label="Latest simulated trial: satellites around the Earth, the nearest one serving the user, co-channel visible ones interfering"></canvas>
+<div class="key"><span><i class="dot" style="background:var(--acc)"></i>serving</span><span><i class="dot" style="background:var(--blue)"></i>co-channel interferer</span><span><i class="dot" style="background:#9AA3AF"></i>other</span></div></div>
+<div class="card ctrls">
+<div class="ctrl"><label for="mcK">Channels K <output id="mcKo">20</output></label><input id="mcK" type="range" min="2" max="80" step="1" value="20"></div>
+<div class="ctrl"><label>Path loss α</label><div class="row"><button id="mcA2" aria-pressed="true">α = 2</button><button id="mcA4" aria-pressed="false">α = 4</button></div></div>
+<div class="ctrl"><label>Run</label><div class="row"><button id="mcGo" aria-pressed="true">Pause</button><button id="mcRe">Restart</button></div></div>
+</div>
+</div>
+<div class="stack">
+<div class="read card">
+<div><span>Trials simulated</span><b id="mcN">0</b></div>
+<div><span>Largest gap to Theorem 1</span><b id="mcE">–</b></div>
+<div><span>SINR of latest trial</span><b id="mcS">–</b></div>
+</div>
+<div class="card"><svg class="pl" id="mcPlot" aria-label="Coverage probability against threshold: the Theorem 1 curve as a line and simulated estimates as dots with error bars that shrink as trials accumulate"></svg>
+<div class="key"><span><i style="background:var(--ink)"></i>Theorem 1 (analysis)</span><span><i class="dot" style="background:var(--acc)"></i>simulation, ± 2 standard errors</span></div></div>
+<p class="note">Each trial draws 720 satellites, serves the user from the nearest one and checks its SINR against every threshold. The error bars shrink like 1/√trials, and the dots settle onto the formula.</p>
+</div>
+</section>
+
+<!-- ================= 2. Lemma 1 ================= -->
+<section class="demo" id="lemma" aria-label="Lemma 1: the squared distance is uniform">
+<header><h2>Lemma 1: why R² is uniform</h2><p>Satellites dropped uniformly on the orbit sphere; R is the distance to a fixed user</p></header>
+<div class="stack">
+<div class="card"><canvas id="lmSky" height="330" role="img" aria-label="Satellites appearing uniformly on a sphere around the Earth, coloured by their height along the user's axis"></canvas>
+<p class="note">Uniform on a sphere means the height along any axis, cos θ, is uniform (Archimedes). And R² = r<sub>E</sub>² + r<sub>s</sub>² − 2 r<sub>E</sub> r<sub>s</sub> cos θ is linear in cos θ, so R² is uniform too.</p></div>
+</div>
+<div class="stack">
+<div class="card row" style="justify-content:space-between">
+<div class="row"><button id="lmR2" aria-pressed="true">Histogram of R²</button><button id="lmR" aria-pressed="false">Histogram of R</button><button id="lmC" aria-pressed="false">Histogram of cos θ</button></div>
+<div class="row"><button id="lmGo" aria-pressed="true">Pause</button><button id="lmRe">Restart</button></div>
+</div>
+<div class="card"><svg class="pl" id="lmPlot" aria-label="Histogram of the chosen quantity filling up as satellites are drawn, with the exact density from Lemma 1 as a line"></svg>
+<div class="key"><span><i style="background:var(--ink)"></i>exact density (Lemma 1)</span><span><i class="dot" style="background:var(--acc)"></i>histogram of drawn satellites</span></div></div>
+<div class="read card">
+<div><span>Satellites drawn</span><b id="lmN">0</b></div>
+<div><span>Visible (R ≤ r<sub>max</sub>)</span><b id="lmV">–</b></div>
+<div><span>Lemma 1: F(r<sub>max</sub>)</span><b id="lmF">–</b></div>
+</div>
+</div>
+</section>
+
+<!-- ================= 3. N_eff ================= -->
+<section class="demo" id="neff" aria-label="Effective number of satellites for Walker constellations">
+<header><h2>Where N<sub>eff</sub> comes from</h2><p>Walker satellites bunch up near the inclination limit; the random model spreads them evenly</p></header>
+<div class="stack">
+<div class="card"><canvas id="nfSky" height="330" role="img" aria-label="Animated inclined Walker constellation around the Earth, with the band of latitudes it covers and the user's visible cap marked"></canvas>
+<div class="key"><span><i class="dot" style="background:var(--blue)"></i>Walker satellite</span><span><i class="dot" style="background:var(--acc)"></i>user and visible cap</span></div></div>
+<div class="card ctrls">
+<div class="ctrl"><label for="nfI">Inclination <output id="nfIo">70°</output></label><input id="nfI" type="range" min="30" max="90" step="1" value="70"></div>
+<div class="ctrl"><label for="nfL">User latitude <output id="nfLo">30°</output></label><input id="nfL" type="range" min="0" max="85" step="1" value="30"></div>
+</div>
+</div>
+<div class="stack">
+<div class="read card">
+<div><span>Density near the user vs. random</span><b id="nfD">–</b></div>
+<div><span>N<sub>eff</sub> ≈ N × density (N = 720)</span><b id="nfN">–</b></div>
+<div><span>Fitted in my report</span><b id="nfF">–</b></div>
+</div>
+<div class="card"><svg class="pl" id="nfPlot" aria-label="Satellite density relative to a uniform constellation against latitude, for the chosen inclination, with the user's latitude and visible cap marked"></svg>
+<div class="key"><span><i style="background:var(--ink)"></i>Walker density ÷ uniform density</span><span><i style="background:var(--soft)"></i>random model (= 1)</span><span><i style="background:var(--acc);opacity:.35;height:10px"></i>user's visible cap</span></div></div>
+<p class="note">Density of a circular orbit at latitude φ, relative to uniform: 2 / (π √(sin²i − sin²φ)). Averaged over the user's visible cap, it gives N<sub>eff</sub> = 561 / 630 / 860 for 90° / 70° / 40° at 30° latitude, close to the values fitted from simulation (565 / 637 / 883).</p>
+</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const probe=document.createElement('i');probe.style.display='none';document.body.append(probe);
+const css=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color;};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const R=6371,h=1200,rs=R+h,P=10,S2=Math.pow(10,(-98-30)/10),rmax=Math.sqrt(2*R*h+h*h),N=720;
+
+/* hash: show one demo alone when embedded with #id */
+function route(){const id=location.hash.slice(1),el=id&&document.getElementById(id);
+  document.body.classList.toggle('solo',!!(el&&el.classList.contains('demo')));
+  document.querySelectorAll('.demo').forEach(d=>d.classList.toggle('on',d===el));
+  if(el)scrollTo(0,0);vis();}
+addEventListener('hashchange',route);
+
+/* visibility: only animate demos on screen */
+const shown=new Set();
+const io=new IntersectionObserver(es=>{for(const e of es){e.isIntersecting?shown.add(e.target.id):shown.delete(e.target.id);}});
+document.querySelectorAll('.demo').forEach(d=>io.observe(d));
+function vis(){}
+
+/* ---------- shared plotting ---------- */
+function frame(svg,opt){
+  const W=svg.clientWidth||400,H=svg.clientHeight||270,m={l:46,r:12,t:10,b:50};
+  const X=x=>m.l+(x-opt.x0)/(opt.x1-opt.x0)*(W-m.l-m.r), Y=y=>H-m.b-(y-(opt.y0||0))/(opt.y1-(opt.y0||0))*(H-m.t-m.b);
+  const line=css('--line');let o=`<rect x="${m.l}" y="${m.t}" width="${W-m.l-m.r}" height="${H-m.t-m.b}" fill="none" stroke="${line}"/>`;
+  for(const v of opt.yt)o+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${line}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
+  for(const v of opt.xt)o+=`<text x="${X(v)}" y="${H-m.b+20}" text-anchor="middle">${opt.xf?opt.xf(v):v}</text>`;
+  o+=`<text x="${(m.l+W-m.r)/2}" y="${H-4}" text-anchor="middle" style="font-weight:600">${opt.xl}</text>`;
+  return {W,H,m,X,Y,o};
+}
+function sizeCanvas(cv){const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return null;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+  const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);return {c,W,H};}
+function randn(){return -Math.log(1-Math.random());}  // Exp(1) power gain
+function rsph(){let x,y,z,d;do{x=Math.random()*2-1;y=Math.random()*2-1;z=Math.random()*2-1;d=x*x+y*y+z*z;}while(d>1||d<1e-6);d=Math.sqrt(d);return[x/d,y/d,z/d];}
+
+/* ================= 1. Monte Carlo ================= */
+const mc={K:20,a:2,run:!reduce,n:0,hits:null,Td:[],th:[],last:null};
+for(let t=-10;t<=30;t+=2)mc.Td.push(t);
+function covTh(K,a,T){ // Theorem 1, compact form
+  const c=4*R*rs,F=r=>Math.min(1,Math.max(0,(r*r-h*h)/c)),f=r=>r/(2*R*rs),M=N/K-1,n0=200,n1=80;let acc=0,prev=0,pr=h;
+  for(let i=0;i<n0;i++){const u=i/(n0-1),x=h+(rmax-h)*u*u,omF=1-F(x),w=N*Math.pow(omF,N-1)*f(x),pv=(F(rmax)-F(x))/omF,s=T*Math.pow(x,a)/P;
+    let inner=0;for(let j=0;j<n1;j++){const r=x+(rmax-x)*j/(n1-1),v=f(r)/omF*(rmax-x)/(1+s*P*Math.pow(r,-a));inner+=(j==0||j==n1-1)?v/2:v;}
+    inner/=(n1-1);const val=w*Math.exp(-s*S2)*Math.pow(Math.max(1-pv+inner,0),M);
+    if(i>0)acc+=(val+prev)/2*(x-pr);prev=val;pr=x;}
+  return Math.min(1,acc);}
+function mcReset(){mc.n=0;mc.hits=new Float64Array(mc.Td.length);mc.th=mc.Td.map(t=>covTh(mc.K,mc.a,Math.pow(10,t/10)));mc.last=null;mcDraw();}
+function mcTrial(keep){
+  const M=Math.round(N/mc.K)-1,c=4*R*rs;mc.n++;
+  // all N distances from Lemma 1 (R^2 uniform)
+  let r0=1e9,i0=-1;const d=new Float64Array(N);for(let i=0;i<N;i++){d[i]=Math.sqrt(h*h+Math.random()*c);if(d[i]<r0){r0=d[i];i0=i;}}
+  if(r0>rmax){if(keep)mc.last={sinr:0,d,i0,co:[]};return;}
+  // co-channel set: M of the other N-1 satellites, chosen uniformly (selection sampling)
+  let I=0,k=0,seen=0;const co=[];
+  for(let i=0;i<N&&k<M;i++){if(i===i0)continue;if(Math.random()*(N-1-seen)<M-k){k++;co.push(i);if(d[i]<=rmax)I+=P*randn()*Math.pow(d[i],-mc.a);}seen++;}
+  const sinr=P*randn()*Math.pow(r0,-mc.a)/(I+S2);
+  for(let j=0;j<mc.Td.length;j++)if(sinr>Math.pow(10,mc.Td[j]/10))mc.hits[j]++;
+  if(keep)mc.last={sinr,d,i0,co};
+}
+function mcDraw(){
+  const svg=$('mcPlot'),F=frame(svg,{x0:-10,x1:30,y1:1,yt:[0,0.25,0.5,0.75,1],xt:[-10,0,10,20,30],xl:'threshold T (dB)'});
+  const ink=css('--ink'),acc=css('--acc');let o=F.o;
+  o+=`<polyline fill="none" stroke="${ink}" stroke-width="2.5" points="${mc.Td.map((t,i)=>F.X(t)+','+F.Y(mc.th[i])).join(' ')}"/>`;
+  let emax=0;
+  if(mc.n>0)mc.Td.forEach((t,i)=>{const p=mc.hits[i]/mc.n,se=Math.sqrt(Math.max(p*(1-p),1e-9)/mc.n),y=F.Y(p);emax=Math.max(emax,Math.abs(p-mc.th[i]));
+    o+=`<line x1="${F.X(t)}" x2="${F.X(t)}" y1="${F.Y(Math.min(1,p+2*se))}" y2="${F.Y(Math.max(0,p-2*se))}" stroke="${acc}" stroke-width="2"/><circle cx="${F.X(t)}" cy="${y}" r="5" fill="${acc}"/>`;});
+  if(mc.last&&mc.last.sinr>0){const tdb=10*Math.log10(mc.last.sinr);if(tdb>-10&&tdb<30)o+=`<line x1="${F.X(tdb)}" x2="${F.X(tdb)}" y1="${F.m.t}" y2="${F.H-F.m.b}" stroke="${acc}" stroke-dasharray="4 4" opacity=".7"/><text x="${F.X(tdb)+4}" y="${F.m.t+14}" style="fill:${acc}">latest SINR</text>`;}
+  svg.innerHTML=o;
+  $('mcN').textContent=mc.n.toLocaleString('en-US');$('mcE').textContent=mc.n?emax.toFixed(3):'–';
+  $('mcS').textContent=mc.last?(mc.last.sinr>0?(10*Math.log10(mc.last.sinr)).toFixed(1)+' dB':'no satellite'):'–';
+  mcSky();
+}
+function mcSky(){
+  const S=sizeCanvas($('mcSky'));if(!S||!mc.last)return;const {c,W,H}=S;
+  const cx=W/2,cy=H*0.58,sc=Math.min(W*0.42,H*0.5)/(rs/R),ink=css('--ink'),acc=css('--acc'),blu=css('--blue');
+  // user at top of Earth; each satellite drawn at distance d, random azimuth (2D slice): place by angle from R^2 relation
+  c.beginPath();c.arc(cx,cy,sc,0,7);c.fillStyle=css('--earth');c.fill();c.strokeStyle=ink;c.lineWidth=1.5;c.stroke();
+  c.beginPath();c.arc(cx,cy,sc*rs/R,0,7);c.setLineDash([6,6]);c.strokeStyle=css('--line');c.stroke();c.setLineDash([]);
+  const ux=cx,uy=cy-sc;c.beginPath();c.moveTo(cx-sc*1.15,uy);c.lineTo(cx+sc*1.15,uy);c.strokeStyle=css('--soft');c.setLineDash([3,5]);c.stroke();c.setLineDash([]);
+  const L=mc.last,co=new Set(L.co);const seed=mc.n;
+  for(let i=0;i<N;i++){const cos=(R*R+rs*rs-L.d[i]*L.d[i])/(2*R*rs),th=Math.acos(Math.max(-1,Math.min(1,cos))),side=((i*2654435761+seed)>>>0)%2?1:-1;
+    const x=cx+side*Math.sin(th)*sc*rs/R,y=cy-Math.cos(th)*sc*rs/R,vis=L.d[i]<=rmax;
+    let col='#9AA3AF',r=2.4,al=vis?1:0.18;if(!vis)col=ink;
+    if(i===L.i0&&vis){col=acc;r=6;}else if(vis&&co.has(i)){col=blu;r=4.5;c.globalAlpha=.55;c.beginPath();c.moveTo(x,y);c.lineTo(ux,uy);c.strokeStyle=blu;c.lineWidth=1;c.setLineDash([4,4]);c.stroke();c.setLineDash([]);}
+    c.globalAlpha=al;c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=col;c.fill();c.globalAlpha=1;}
+  if(L.d[L.i0]<=rmax){const cos=(R*R+rs*rs-L.d[L.i0]**2)/(2*R*rs),th=Math.acos(cos),side=((L.i0*2654435761+seed)>>>0)%2?1:-1;
+    c.beginPath();c.moveTo(cx+side*Math.sin(th)*sc*rs/R,cy-Math.cos(th)*sc*rs/R);c.lineTo(ux,uy);c.strokeStyle=acc;c.lineWidth=3;c.stroke();}
+  c.beginPath();c.arc(ux,uy,6,0,7);c.fillStyle=ink;c.fill();c.strokeStyle=css('--panel');c.lineWidth=2;c.stroke();
+  c.fillStyle=css('--soft');c.font='13px Inter,Arial,sans-serif';c.fillText('user',ux+10,uy+18);c.fillText('horizon',cx+sc*0.75,uy-6);
+}
+let mcAcc=0;
+function mcStep(dt){ // ramp: slow at first so single trials are visible, then fast
+  if(!mc.run)return;mcAcc+=dt;const per=mc.n<20?400:mc.n<200?60:0;
+  if(per){if(mcAcc<per)return;mcAcc=0;mcTrial(true);}
+  else{const b=mc.n<2000?20:60;for(let i=0;i<b-1;i++)mcTrial(false);mcTrial(true);}
+  mcDraw();
+  if(mc.n>=20000){mc.run=false;$('mcGo').textContent='Run';$('mcGo').setAttribute('aria-pressed','false');}
+}
+$('mcK').addEventListener('input',()=>{mc.K=+$('mcK').value;$('mcKo').textContent=mc.K;mcReset();});
+for(const [id,a] of [['mcA2',2],['mcA4',4]])$(id).addEventListener('click',()=>{mc.a=a;$('mcA2').setAttribute('aria-pressed',a===2);$('mcA4').setAttribute('aria-pressed',a===4);mcReset();});
+$('mcGo').addEventListener('click',()=>{mc.run=!mc.run;$('mcGo').textContent=mc.run?'Pause':'Run';$('mcGo').setAttribute('aria-pressed',mc.run);});
+$('mcRe').addEventListener('click',()=>{mcReset();if(!mc.run)$('mcGo').click();});
+if(!mc.run){$('mcGo').textContent='Run';$('mcGo').setAttribute('aria-pressed','false');}
+
+/* ================= 2. Lemma 1 ================= */
+const lm={run:!reduce,pts:[],mode:'r2',bins:24};
+const c4=4*R*rs,dmin=h,dmax=2*R+h;
+function lmReset(){lm.pts=[];lmDraw();}
+function lmAdd(k){for(let i=0;i<k;i++){const p=rsph(),cos=p[2],d=Math.sqrt(R*R+rs*rs-2*R*rs*cos);lm.pts.push({p,d,cos});}if(lm.pts.length>6000)lm.pts.splice(0,lm.pts.length-6000);}
+let lmCount=0;
+function lmDraw(){
+  const svg=$('lmPlot'),mode=lm.mode,B=lm.bins;
+  let x0,x1,val,dens,xl,xt,xf;
+  if(mode==='r2'){x0=dmin*dmin;x1=dmax*dmax;val=q=>q.d*q.d;dens=()=>1/(x1-x0);xl='R² (10⁶ km²)';xt=[0,50,100,150,200].map(v=>v*1e6).filter(v=>v>=x0&&v<=x1);xf=v=>v/1e6;}
+  else if(mode==='r'){x0=dmin;x1=dmax;val=q=>q.d;dens=r=>r/(2*R*rs);xl='R (km)';xt=[2000,5000,8000,11000,14000];xf=v=>v.toLocaleString('en-US');}
+  else{x0=-1;x1=1;val=q=>q.cos;dens=()=>0.5;xl='cos θ';xt=[-1,-0.5,0,0.5,1];}
+  const cnt=new Array(B).fill(0),bw=(x1-x0)/B;for(const q of lm.pts){const b=Math.min(B-1,Math.floor((val(q)-x0)/bw));if(b>=0)cnt[b]++;}
+  const n=lm.pts.length||1,hd=cnt.map(c=>c/(n*bw)),ex=[];for(let i=0;i<=60;i++){const x=x0+(x1-x0)*i/60;ex.push([x,dens(x)]);}
+  const ym=Math.max(...ex.map(e=>e[1]))*1.6;
+  const F=frame(svg,{x0,x1,y1:ym,yt:[],xt,xf,xl});const acc=css('--acc'),ink=css('--ink');let o=F.o;
+  hd.forEach((v,i)=>{const xa=F.X(x0+i*bw)+1,xb=F.X(x0+(i+1)*bw)-1,y=F.Y(Math.min(v,ym));o+=`<rect x="${xa}" y="${y}" width="${Math.max(0,xb-xa)}" height="${F.H-F.m.b-y}" fill="${acc}" opacity=".75"/>`;});
+  o+=`<polyline fill="none" stroke="${ink}" stroke-width="3" points="${ex.map(e=>F.X(e[0])+','+F.Y(e[1])).join(' ')}"/>`;
+  if(mode!=='c'){const xv=mode==='r2'?rmax*rmax:rmax;o+=`<line x1="${F.X(xv)}" x2="${F.X(xv)}" y1="${F.m.t}" y2="${F.H-F.m.b}" stroke="${css('--blue')}" stroke-width="2" stroke-dasharray="6 4"/><text x="${F.X(xv)+5}" y="${F.H-F.m.b-8}" style="fill:${css('--blue')}">← visible</text>`;}
+  o+=`<text x="${F.W-F.m.r-8}" y="${F.m.t+18}" text-anchor="end" style="fill:${ink};font-weight:600">${mode==='r2'?'flat: R² is uniform':mode==='r'?'rising line: f(r) = r / (2 r⊕ rₛ)':'flat: cos θ is uniform'}</text>`;
+  svg.innerHTML=o;
+  const vis=lm.pts.filter(q=>q.d<=rmax).length;$('lmN').textContent=lmCount.toLocaleString('en-US');
+  $('lmV').textContent=lm.pts.length?(vis/lm.pts.length*100).toFixed(1)+' %':'–';$('lmF').textContent=((rmax*rmax-h*h)/c4*100).toFixed(1)+' %';
+  lmSky();
+}
+function lmSky(){
+  const S=sizeCanvas($('lmSky'));if(!S)return;const {c,W,H}=S;
+  const cx=W/2,cy=H/2,sc=Math.min(W,H)*0.44/(rs/R),ink=css('--ink'),acc=css('--acc'),blu=css('--blue');
+  const tilt=0.35,prj=([x,y,z])=>[cx+x*sc*rs/R,cy-(z*Math.cos(tilt)-y*Math.sin(tilt))*sc*rs/R,y*Math.cos(tilt)+z*Math.sin(tilt)];
+  const pts=lm.pts.slice(-1500);
+  for(const q of pts){const [x,y,d]=prj(q.p);if(d<0){c.globalAlpha=.25;c.beginPath();c.arc(x,y,1.8,0,7);c.fillStyle=q.d<=rmax?blu:ink;c.fill();}}
+  c.globalAlpha=1;c.beginPath();c.arc(cx,cy,sc,0,7);c.fillStyle=css('--earth');c.fill();c.strokeStyle=ink;c.lineWidth=1.5;c.stroke();
+  // latitude bands of equal height (equal area)
+  c.strokeStyle=css('--line');c.lineWidth=1;for(let z=-0.8;z<=0.81;z+=0.4){const r=Math.sqrt(1-z*z)*sc*rs/R,yy=cy-z*Math.cos(tilt)*sc*rs/R;c.beginPath();c.ellipse(cx,yy,r,r*Math.sin(tilt),0,0,7);c.stroke();}
+  for(const q of pts){const [x,y,d]=prj(q.p);if(d>=0){c.beginPath();c.arc(x,y,q.d<=rmax?3:2,0,7);c.fillStyle=q.d<=rmax?blu:ink;c.globalAlpha=q.d<=rmax?1:.45;c.fill();}}
+  c.globalAlpha=1;const [ux,uy]=[cx,cy-Math.cos(tilt)*sc];c.beginPath();c.arc(ux,uy,6,0,7);c.fillStyle=acc;c.fill();c.strokeStyle=css('--panel');c.lineWidth=2;c.stroke();
+  c.fillStyle=css('--soft');c.font='13px Inter,Arial,sans-serif';c.textAlign="right";c.fillText("user (axis of cos θ)",ux-12,uy+4);c.textAlign="left";
+  c.fillText('bands of equal height hold equal area',8,H-10);
+}
+let lmAcc=0;
+function lmStep(dt){if(!lm.run)return;lmAcc+=dt;if(lmAcc<50)return;lmAcc=0;const k=lmCount<300?6:lmCount<3000?30:60;lmAdd(k);lmCount+=k;lmDraw();if(lmCount>=30000){lm.run=false;$('lmGo').textContent='Run';$('lmGo').setAttribute('aria-pressed','false');}}
+for(const [id,m] of [['lmR2','r2'],['lmR','r'],['lmC','c']])$(id).addEventListener('click',()=>{lm.mode=m;for(const [j,mm] of [['lmR2','r2'],['lmR','r'],['lmC','c']])$(j).setAttribute('aria-pressed',mm===m);lmDraw();});
+$('lmGo').addEventListener('click',()=>{lm.run=!lm.run;$('lmGo').textContent=lm.run?'Pause':'Run';$('lmGo').setAttribute('aria-pressed',lm.run);});
+$('lmRe').addEventListener('click',()=>{lm.pts=[];lmCount=0;lmDraw();if(!lm.run)$('lmGo').click();});
+if(!lm.run){lmAdd(3000);lmCount=3000;$('lmGo').textContent='Run';$('lmGo').setAttribute('aria-pressed','false');}
+
+/* ================= 3. N_eff ================= */
+const nf={i:70,lat:30,t:0};
+const psi=Math.acos(R/rs);
+const FIT={'90':565,'70':637,'40':883};
+function ratio(lat,inc){const s=Math.sin(inc)**2-Math.sin(lat)**2;return s>1e-9?2/(Math.PI*Math.sqrt(s)):0;}
+function capAvg(phi0,inc){ // area-uniform average over the visible cap, integrable singularity handled by fine grid
+  const nt=90,na=144;let s=0,w=0;const c0=Math.cos(psi);
+  for(let a=0;a<nt;a++){const c=c0+(1-c0)*(a+0.5)/nt,th=Math.acos(c);
+    for(let b=0;b<na;b++){const az=2*Math.PI*(b+0.5)/na,sl=Math.sin(phi0)*Math.cos(th)+Math.cos(phi0)*Math.sin(th)*Math.cos(az);
+      let lat=Math.asin(Math.max(-1,Math.min(1,sl)));const sv=Math.sin(inc)**2-sl*sl;
+      // average of the singular density over a cell: cap the spike at its cell-average level
+      s+=sv>0?2/(Math.PI*Math.sqrt(Math.max(sv,2e-4))):0;w++;}}
+  return s/w;}
+function nfUpdate(){
+  nf.i=+$('nfI').value;nf.lat=+$('nfL').value;$('nfIo').textContent=nf.i+'°';$('nfLo').textContent=nf.lat+'°';
+  const inc=nf.i*Math.PI/180,phi=nf.lat*Math.PI/180,avg=capAvg(phi,inc);
+  $('nfD').textContent='× '+avg.toFixed(2);$('nfN').textContent=Math.round(N*avg);
+  $('nfF').textContent=(nf.lat===30&&FIT[nf.i])?FIT[nf.i]:'—';
+  const svg=$('nfPlot'),ys=[],xs=[];for(let l=-90;l<=90;l+=0.5){xs.push(l);ys.push(Math.min(ratio(l*Math.PI/180,inc),4.2));}
+  const F=frame(svg,{x0:-90,x1:90,y1:4,yt:[0,1,2,3,4],xt:[-90,-60,-30,0,30,60,90],xf:v=>v+'°',xl:'latitude'});
+  const ink=css('--ink'),acc=css('--acc');let o=F.o;
+  const ca=psi*180/Math.PI,la=Math.max(-90,nf.lat-ca),lb=Math.min(90,nf.lat+ca);
+  o=o.replace('<rect',`<rect x="${F.X(la)}" y="${F.m.t}" width="${F.X(lb)-F.X(la)}" height="${F.H-F.m.t-F.m.b}" fill="${acc}" opacity=".15"/><rect`);
+  o+=`<line x1="${F.X(-90)}" x2="${F.X(90)}" y1="${F.Y(1)}" y2="${F.Y(1)}" stroke="${css('--soft')}" stroke-width="2" stroke-dasharray="6 4"/>`;
+  let seg=[],paths='';xs.forEach((x,k)=>{if(ys[k]>0)seg.push(F.X(x)+','+F.Y(Math.min(ys[k],4)));else if(seg.length){paths+=`<polyline fill="none" stroke="${ink}" stroke-width="2.5" points="${seg.join(' ')}"/>`;seg=[];}});
+  if(seg.length)paths+=`<polyline fill="none" stroke="${ink}" stroke-width="2.5" points="${seg.join(' ')}"/>`;o+=paths;
+  o+=`<line x1="${F.X(nf.lat)}" x2="${F.X(nf.lat)}" y1="${F.m.t}" y2="${F.H-F.m.b}" stroke="${acc}" stroke-width="2.5"/><text x="${F.X(nf.lat)+5}" y="${F.m.t+16}" style="fill:${acc};font-weight:600">user</text>`;
+  o+=`<text x="${F.X(-88)}" y="${F.Y(1)-6}">random = 1</text>`;
+  svg.innerHTML=o;nfSky(performance.now());
+}
+let nfSats=[];function nfGen(){nfSats=[];const Pp=18,Sp=40;for(let j=0;j<Pp;j++)for(let k=0;k<Sp;k++)nfSats.push({om:2*Math.PI*j/Pp,u:2*Math.PI*k/Sp+2*Math.PI*j/(Pp*Sp)});}
+nfGen();
+function nfSky(t){
+  const S=sizeCanvas($('nfSky'));if(!S)return;const {c,W,H}=S;
+  const cx=W/2,cy=H/2,sc=Math.min(W,H)*0.44/(rs/R),ink=css('--ink'),acc=css('--acc'),blu=css('--blue');
+  const inc=nf.i*Math.PI/180,tilt=0.3,k=rs/R;
+  const prj=([x,y,z])=>[cx+x*sc,cy-(z*Math.cos(tilt)-y*Math.sin(tilt))*sc,y*Math.cos(tilt)+z*Math.sin(tilt)];
+  const P3=nfSats.map(s=>{const u=s.u+t*0.00025,cu=Math.cos(u),su=Math.sin(u),x=cu,y=su*Math.cos(inc),z=su*Math.sin(inc),co=Math.cos(s.om),so=Math.sin(s.om);return[(co*x-so*y)*k,(so*x+co*y)*k,z*k];});
+  for(const p of P3){const [x,y,d]=prj(p);if(d<0){c.globalAlpha=.2;c.beginPath();c.arc(x,y,1.8,0,7);c.fillStyle=blu;c.fill();}}
+  c.globalAlpha=1;c.beginPath();c.arc(cx,cy,sc,0,7);c.fillStyle=css('--earth');c.fill();c.strokeStyle=ink;c.lineWidth=1.5;c.stroke();
+  // inclination limit circles at +-i on the orbit sphere
+  c.strokeStyle=acc;c.setLineDash([5,5]);c.lineWidth=1.2;for(const sg of [1,-1]){const z=Math.sin(inc)*k*sg,r=Math.cos(inc)*k*sc,yy=cy-z*Math.cos(tilt)*sc;c.beginPath();c.ellipse(cx,yy,Math.max(r,0.5),Math.max(r*Math.sin(tilt),0.5),0,0,7);c.stroke();}c.setLineDash([]);
+  // user on front meridian
+  const phi=nf.lat*Math.PI/180,U=[0,-Math.cos(phi),Math.sin(phi)];const [ux,uy]=prj(U);
+  for(const p of P3){const [x,y,d]=prj(p);if(d>=0){c.beginPath();c.arc(x,y,2.6,0,7);c.fillStyle=blu;c.fill();}}
+  // visible cap outline on the sphere (circle of angular radius psi around U), drawn on orbit shell
+  c.beginPath();for(let a=0;a<=64;a++){const az=2*Math.PI*a/64,ct=Math.cos(psi),st=Math.sin(psi);
+    // basis around U
+    const e1=[1,0,0],e2=[0,Math.sin(phi),Math.cos(phi)];const q=[0,1,2].map(j=>(U[j]*ct+(e1[j]*Math.cos(az)+e2[j]*Math.sin(az))*st)*k);const [x,y]=prj(q);a?c.lineTo(x,y):c.moveTo(x,y);}
+  c.strokeStyle=acc;c.lineWidth=2;c.stroke();
+  c.beginPath();c.arc(ux,uy,6,0,7);c.fillStyle=acc;c.fill();c.strokeStyle=css('--panel');c.lineWidth=2;c.stroke();
+  c.fillStyle=css('--soft');c.font='13px Inter,Arial,sans-serif';c.fillText(`dashed: latitude ±${nf.i}° (satellites bunch here)`,8,H-10);
+}
+$('nfI').addEventListener('input',nfUpdate);$('nfL').addEventListener('input',nfUpdate);
+
+/* ---------- loop ---------- */
+let last=performance.now();
+function loop(ts){const dt=ts-last;last=ts;
+  if(shown.has('mc'))mcStep(dt);
+  if(shown.has('lemma'))lmStep(dt);
+  if(shown.has('neff')&&!reduce)nfSky(ts);
+  requestAnimationFrame(loop);}
+new ResizeObserver(()=>{mcDraw();lmDraw();nfUpdate();}).observe(document.body);
+route();mcReset();lmDraw();nfUpdate();requestAnimationFrame(loop);
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script>
+/* fit: inside a slide (or any frame), lay out at 1664 px wide and scale to the box, so nothing needs scrolling */
+(()=>{let inFrame=true;try{inFrame=self!==top;}catch(e){}
+if(!inFrame&&!/[?&]fit\b/.test(location.search))return;
+const de=document.documentElement;de.classList.add('fit');
+const st=document.createElement('style');st.textContent='html.fit,html.fit body{overflow:hidden}html.fit body{width:1664px;transform-origin:0 0}html.fit .demo{grid-template-columns:minmax(0,0.9fr) minmax(0,1.3fr)!important}html.fit main{grid-template-columns:minmax(0,0.85fr) minmax(0,1.5fr)!important}html.fit .globe canvas{height:360px!important}html.fit header h1,html.fit .demo>header h2{font-size:30px!important}html.fit .read b{font-size:32px!important}';document.head.append(st);
+function fit(){const b=document.body;b.style.transform='none';
+  const h=Math.max(b.scrollHeight,1),z=Math.min(innerWidth/1664,innerHeight/h);
+  b.style.transform=`scale(${z})`;b.style.marginLeft=Math.max(0,(innerWidth-1664*z)/2)+'px';}
+addEventListener('resize',fit);addEventListener('load',fit);addEventListener('hashchange',()=>setTimeout(fit,30));
+new ResizeObserver(()=>requestAnimationFrame(fit)).observe(document.body);setTimeout(fit,50);})();
+</script>
+</body>
+</html>
